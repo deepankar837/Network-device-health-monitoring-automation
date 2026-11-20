@@ -1,0 +1,5 @@
+pytest
+pytest-html
+netmiko
+flask
+flask-cors

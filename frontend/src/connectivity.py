@@ -1,0 +1,66 @@
+import re
+import subprocess
+
+
+def get_ping_metrics(host, count=4, timeout=2000):
+    """Measure ping latency and packet loss on Windows."""
+
+    if not host or count < 1:
+        raise ValueError("Invalid host or ping count")
+
+    try:
+        result = subprocess.run(
+            ["ping", "-n", str(count), "-w", str(timeout), host],
+            capture_output=True,
+            text=True,
+            timeout=(count * timeout / 1000) + 5
+        )
+
+        output = result.stdout
+
+        # Count successful ping replies, including time<1ms
+        responses = re.findall(
+            r"Reply from .*?: bytes=\d+ time[=<](\d+)ms",
+            output,
+            re.IGNORECASE
+        )
+
+        received = len(responses)
+        packet_loss = round(
+            ((count - received) / count) * 100, 2
+        )
+
+        response_times = [int(value) for value in responses]
+
+        return {
+            "host": host,
+            "packets_sent": count,
+            "packets_received": received,
+            "packet_loss_percent": packet_loss,
+            "average_response_time_ms": (
+                round(sum(response_times) / received, 2)
+                if received else None
+            ),
+            "reachable": received > 0
+        }
+
+    except subprocess.TimeoutExpired:
+        return {
+            "host": host,
+            "packets_sent": count,
+            "packets_received": 0,
+            "packet_loss_percent": 100.0,
+            "average_response_time_ms": None,
+            "reachable": False,
+            "error": "Ping operation timed out"
+        }
+    except OSError as error:
+        return {
+            "host": host,
+            "packets_sent": count,
+            "packets_received": 0,
+            "packet_loss_percent": 100.0,
+            "average_response_time_ms": None,
+            "reachable": False,
+            "error": str(error)
+        }

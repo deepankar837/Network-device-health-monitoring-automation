@@ -1,0 +1,53 @@
+{
+    "devices": [
+        {
+            "name": "Router-01",
+            "device_type": "router",
+            "host": "192.0.2.10",
+            "expected_hostname": "R1",
+            "platform": "cisco_ios"
+        },
+        {
+            "name": "Switch-01",
+            "device_type": "switch",
+            "host": "192.0.2.20",
+            "expected_hostname": "SW1",
+            "platform": "cisco_ios"
+        },
+        {
+            "name": "WLC-01",
+            "device_type": "wlc",
+            "host": "192.0.2.30",
+            "expected_hostname": "WLC1",
+            "platform": "simulated"
+        },
+        {
+            "name": "AP-01",
+            "device_type": "access_point",
+            "host": "192.0.2.40",
+            "expected_hostname": "AP1",
+            "platform": "simulated"
+        },
+        {
+            "name": "WLC-02",
+            "device_type": "wlc",
+            "host": "192.0.2.50",
+            "expected_hostname": "WLC2",
+            "platform": "simulated"
+        },
+        {
+            "name": "Switch-02",
+            "device_type": "switch",
+            "host": "192.0.2.60",
+            "expected_hostname": "SW2",
+            "platform": "cisco_ios"
+        },
+        {
+            "name": "WCL_para",
+            "device_type": "wlc",
+            "host": "10.104.239.226",
+            "expected_hostname": "WLC-1",
+            "platform": "cisco_ios"
+        }
+    ]
+}
