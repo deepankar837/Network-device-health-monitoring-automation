@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import "./App.css";
+import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 const API = "http://127.0.0.1:5000";
 
@@ -22,10 +23,13 @@ function App() {
 
   // Interface filter state
   const [interfaceFilter, setInterfaceFilter] = useState("All");
+ // Connectivity History
+  const [showConnectivityHistory, setShowConnectivityHistory] = useState(false);
 
   // Device search and filter state
   const [deviceSearch, setDeviceSearch] = useState("");
   const [deviceTypeFilter, setDeviceTypeFilter] = useState("All");
+  const [showDeviceTypeDropdown, setShowDeviceTypeDropdown] = useState(false);
   const [showTopology, setShowTopology] = useState(false);
 
   // Add Device form state
@@ -38,6 +42,18 @@ function App() {
     expected_hostname: "",
     platform: "cisco_ios",
   });
+
+//
+const reachableCount = healthData.filter(
+  (device) => device.reachable
+).length;
+
+const unreachableCount = healthData.length - reachableCount;
+
+const availabilityData = [
+  { name: "Reachable", value: reachableCount },
+  { name: "Unreachable", value: unreachableCount },
+];
 
   // Fetch dashboard data
 const fetchDashboardData = async () => {
@@ -253,13 +269,18 @@ const filteredDevices = healthData.filter((device) => {
               Monitor network devices, connectivity and interface status.
             </p>
           </div>
-
           <button
-            className="refresh-button"
+            className="button-74 refresh-action"
             onClick={fetchDashboardData}
             disabled={refreshing}
           >
-            {refreshing ? "Checking..." : "Refresh"}
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+
+            <img
+              src={refreshing ? "/icons/loading.gif" : "/icons/loading.png"}
+              alt="Refresh"
+              className="refresh-icon"
+            />
           </button>
         </header>
 
@@ -293,6 +314,46 @@ const filteredDevices = healthData.filter((device) => {
           </div>
         </section>
 
+        {/* Network Performance */}
+        <section className="panel performance-panel">
+          <div className="panel-header">
+            <div>
+              <h2>Network Performance</h2>
+              <p>Overview of device availability and packet loss.</p>
+            </div>
+          </div>
+
+          <div className="performance-charts">
+            <div className="chart-card">
+              <h3>Device Availability</h3>
+
+              <ResponsiveContainer width="100%" height={180}>
+                <PieChart>
+                  <Pie
+                    data={availabilityData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={60}
+                    label
+                  >
+                    {availabilityData.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={index === 0 ? "#22c55e" : "#ef4444"}
+                      />
+                    ))}
+                  </Pie>
+
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </section>
+
         {/* Network Devices */}
         <section className="panel">
           <div className="panel-header">
@@ -304,25 +365,33 @@ const filteredDevices = healthData.filter((device) => {
 
             <div className="device-actions">
               <button
-                className="refresh-button"
+                className="button-74"
                 onClick={() => setShowAddDevice(!showAddDevice)}
               >
                 {showAddDevice ? "Cancel" : "+ Add Device"}
               </button>
 
               <button
-                className="refresh-button"
+                className="button-74"
                 onClick={exportDevicesCSV}
               >
-                Export CSV
+                <img
+                  src="/icons/Export_csv.png"
+                  alt="Export CSV"
+                  className="export-csv-icon"
+                />
               </button>
 
               <button
-                className="refresh-button"
+                className="button-74"
                 onClick={() => setShowTopology(!showTopology)}
               >
-                {showTopology ? "Hide Topology" : "Show Topology"}
-              </button>
+              <img
+                src="/icons/show_topology.png"
+                alt="Show Topology"
+                className="topology-icon"
+              />
+                            </button>
             </div>
 
           </div>
@@ -336,16 +405,49 @@ const filteredDevices = healthData.filter((device) => {
               onChange={(e) => setDeviceSearch(e.target.value)}
             />
 
-            <select
-              value={deviceTypeFilter}
-              onChange={(e) => setDeviceTypeFilter(e.target.value)}
-            >
-              <option value="All">All Device Types</option>
-              <option value="router">Router</option>
-              <option value="switch">Switch</option>
-              <option value="wlc">WLC</option>
-              <option value="access_point">Access Point</option>
-            </select>
+<div className="device-type-dropdown">
+  <button
+    type="button"
+    className="device-type-dropdown-button"
+    onClick={() => setShowDeviceTypeDropdown(!showDeviceTypeDropdown)}
+  >
+    {deviceTypeFilter === "All"
+      ? "All Device Types"
+      : deviceTypeFilter === "access_point"
+      ? "Access Point"
+      : deviceTypeFilter.toUpperCase()}
+
+    <span className={`dropdown-arrow ${showDeviceTypeDropdown ? "open" : ""}`}>
+      ▼
+    </span>
+  </button>
+
+  {showDeviceTypeDropdown && (
+    <div className="device-type-dropdown-menu">
+      {[
+        { label: "All Device Types", value: "All" },
+        { label: "Router", value: "router" },
+        { label: "Switch", value: "switch" },
+        { label: "WLC", value: "wlc" },
+        { label: "Access Point", value: "access_point" },
+      ].map((option) => (
+        <button
+          type="button"
+          key={option.value}
+          className={`device-type-option ${
+            deviceTypeFilter === option.value ? "selected" : ""
+          }`}
+          onClick={() => {
+            setDeviceTypeFilter(option.value);
+            setShowDeviceTypeDropdown(false);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )}
+</div>
           </div>
 
           {loading && healthData.length === 0 ? (
@@ -661,7 +763,7 @@ const filteredDevices = healthData.filter((device) => {
             Cancel
           </button>
 
-          <button type="submit" className="refresh-button">
+          <button type="submit" className="button-74">
             Save Device
           </button>
         </div>
@@ -670,49 +772,64 @@ const filteredDevices = healthData.filter((device) => {
   </div>
 )}
 
+<section className="panel connectivity-history-panel">
 
   <div className="panel-header">
     <div>
       <h2>Connectivity History</h2>
       <p>Recent connectivity checks for network devices.</p>
     </div>
+
+    <button
+      className="button-74 history-toggle"
+      onClick={() =>
+        setShowConnectivityHistory(!showConnectivityHistory)
+      }
+    >
+      {showConnectivityHistory ? "Hide History ▲" : "View History ▼"}
+    </button>
   </div>
 
-  {connectivityHistory.length === 0 ? (
-    <p className="empty-state">
-      No connectivity history available. Click Refresh to start monitoring.
-    </p>
-  ) : (
-    <div className="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Device Name</th>
-            <th>Connectivity</th>
-            <th>Checked At</th>
-          </tr>
-        </thead>
+  {showConnectivityHistory && (
+    <>
+      {connectivityHistory.length === 0 ? (
+        <p className="empty-state">
+          No connectivity history available. Click Refresh to start monitoring.
+        </p>
+      ) : (
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Device Name</th>
+                <th>Connectivity</th>
+                <th>Checked At</th>
+              </tr>
+            </thead>
 
-        <tbody>
-          {[...connectivityHistory].reverse().map((item, index) => (
-            <tr key={`${item.deviceName}-${item.timestamp}-${index}`}>
-              <td>{item.deviceName}</td>
-              <td>
-                <span
-                  className={`status-badge ${
-                    item.reachable ? "online" : "offline"
-                  }`}
-                >
-                  {item.reachable ? "Reachable" : "Unreachable"}
-                </span>
-              </td>
-              <td>{item.checkedAt}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            <tbody>
+              {[...connectivityHistory].reverse().map((item, index) => (
+                <tr key={`${item.deviceName}-${item.timestamp}-${index}`}>
+                  <td>{item.deviceName}</td>
+                  <td>
+                    <span
+                      className={`status-badge ${
+                        item.reachable ? "online" : "offline"
+                      }`}
+                    >
+                      {item.reachable ? "Reachable" : "Unreachable"}
+                    </span>
+                  </td>
+                  <td>{item.checkedAt}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   )}
+</section>
 </section>
 
         {/* Interface Monitoring */}
