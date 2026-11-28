@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import "./App.css";
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { Search, RefreshCw, Plus,Trash2 } from "lucide-react";
 
 const API = "http://127.0.0.1:5000";
 
@@ -202,6 +203,38 @@ const handleAddDevice = async (event) => {
     setDeviceDetails(null);
     setDetailsError("");
   };
+
+const handleDeleteDevice = async () => {
+  if (!selectedDevice) return;
+
+  const confirmDelete = window.confirm(
+    `Are you sure you want to delete ${selectedDevice}?`
+  );
+
+  if (!confirmDelete) return;
+
+  try {
+    await axios.delete(
+      `${API}/api/devices/${encodeURIComponent(selectedDevice)}`
+    );
+
+    // Update dashboard immediately without full refresh
+    setHealthData((prev) =>
+      prev.filter((device) => device.name !== selectedDevice)
+    );
+
+    setConnectivityHistory((prev) =>
+      prev.filter((item) => item.deviceName !== selectedDevice)
+    );
+
+    closeDeviceDetails();
+
+    alert("Device deleted successfully!");
+  } catch (error) {
+    console.error("Error deleting device:", error);
+    alert(error.response?.data?.error || "Failed to delete device.");
+  }
+};
 
   // Device statistics
   const totalDevices = healthData.length;
@@ -617,19 +650,30 @@ const filteredDevices = healthData.filter((device) => {
       className="add-device-modal details-modal"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="modal-header">
-        <div>
-          <h2>Device Details</h2>
-          <p>Information for {selectedDevice}</p>
-        </div>
+<div className="modal-header">
+  <div>
+    <h2>Device Details</h2>
+    <p>Information for {selectedDevice}</p>
+  </div>
 
-        <button
-          className="modal-close"
-          onClick={closeDeviceDetails}
-        >
-          &times;
-        </button>
-      </div>
+  <div className="modal-header-actions">
+    <button
+      className="delete-device-button"
+      onClick={handleDeleteDevice}
+      title="Delete Device"
+    >
+      <Trash2 size={18} />
+      Delete
+    </button>
+
+    <button
+      className="modal-close"
+      onClick={closeDeviceDetails}
+    >
+      &times;
+    </button>
+  </div>
+</div>
 
       {detailsLoading ? (
         <p className="empty-state">
@@ -655,7 +699,7 @@ const filteredDevices = healthData.filter((device) => {
           </div>
 
           <div className="detail-item">
-            <span>Expected Hostname</span>
+            <span>Hostname</span>
             <strong>
               {deviceDetails.expected_hostname || "N/A"}
             </strong>

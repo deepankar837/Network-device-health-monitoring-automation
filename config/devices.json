@@ -29,13 +29,6 @@
             "platform": "simulated"
         },
         {
-            "name": "WLC-02",
-            "device_type": "wlc",
-            "host": "192.0.2.50",
-            "expected_hostname": "WLC2",
-            "platform": "simulated"
-        },
-        {
             "name": "Switch-02",
             "device_type": "switch",
             "host": "192.0.2.60",

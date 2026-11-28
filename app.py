@@ -1,5 +1,4 @@
-
-import os
+import os,json
 from pathlib import Path
 
 from flask import Flask, jsonify, request
@@ -100,6 +99,32 @@ def create_device():
 
     except Exception as error:
         return jsonify({"error": str(error)}), 500
+# Delete Device
+@app.route("/api/devices/<device_name>", methods=["DELETE"])
+def delete_device(device_name):
+    inventory_path = Path(__file__).resolve().parent / "config" / "devices.json"
+
+    with open(inventory_path, "r") as file:
+        data = json.load(file)
+
+    devices = data.get("devices", [])
+
+    updated_devices = [
+        device for device in devices
+        if device["name"].lower() != device_name.lower()
+    ]
+
+    if len(updated_devices) == len(devices):
+        return jsonify({"error": "Device not found"}), 404
+
+    data["devices"] = updated_devices
+
+    with open(inventory_path, "w") as file:
+        json.dump(data, file, indent=4)
+
+    return jsonify({
+        "message": f"Device '{device_name}' deleted successfully"
+    }), 200
 
 # 2. Get all devices
 @app.route("/api/devices", methods=["GET"])
