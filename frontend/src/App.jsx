@@ -1,12 +1,54 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import "./App.css";
-import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { Search, RefreshCw, Plus,Trash2 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  ChevronDown,
+  Command,
+  Download,
+  FileText,
+  History,
+  LayoutDashboard,
+  Maximize2,
+  Menu,
+  Moon,
+  Network,
+  Plus,
+  RadioTower,
+  RefreshCw,
+  Router,
+  Search,
+  Server,
+  Sun,
+  Trash2,
+  X,
+  Cable,
+  Wifi,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+} from "lucide-react";
 
 const API = "http://127.0.0.1:5000";
 
 function App() {
+  const [theme, setTheme] = useState(
+    () => window.localStorage.getItem("network-health-theme") === "dark" ? "dark" : "light"
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState("overview");
   const [healthData, setHealthData] = useState([]);
   const [interfaces, setInterfaces] = useState([]);
 
@@ -32,6 +74,24 @@ function App() {
   const [deviceTypeFilter, setDeviceTypeFilter] = useState("All");
   const [showDeviceTypeDropdown, setShowDeviceTypeDropdown] = useState(false);
   const [showTopology, setShowTopology] = useState(false);
+  const [topologyClosing, setTopologyClosing] = useState(false);
+  const [topologyZoom, setTopologyZoom] = useState(1);
+  const [topologyPan, setTopologyPan] = useState({ x: 0, y: 0 });
+  const topologyCanvasRef = useRef(null);
+  const topologyDragRef = useRef(null);
+  const topologyCloseTimerRef = useRef(null);
+
+  const closeTopology = () => {
+    if (topologyCloseTimerRef.current) {
+      window.clearTimeout(topologyCloseTimerRef.current);
+    }
+    setTopologyClosing(true);
+    topologyCloseTimerRef.current = window.setTimeout(() => {
+      setShowTopology(false);
+      setTopologyClosing(false);
+      topologyCloseTimerRef.current = null;
+    }, 180);
+  };
 
   // Add Device form state
   const [showAddDevice, setShowAddDevice] = useState(false);
@@ -50,11 +110,91 @@ const reachableCount = healthData.filter(
 ).length;
 
 const unreachableCount = healthData.length - reachableCount;
+const topologyLayoutKey = healthData
+  .map((device) => `${device.name}:${device.device_type}:${device.host}`)
+  .join("|");
 
 const availabilityData = [
   { name: "Reachable", value: reachableCount },
   { name: "Unreachable", value: unreachableCount },
 ];
+
+const deviceTypeData = [
+  { name: "Routers", type: "router", count: 0, color: "var(--chart-router)" },
+  { name: "Switches", type: "switch", count: 0, color: "var(--chart-switch)" },
+  { name: "Wireless Controllers", type: "wlc", count: 0, color: "var(--chart-controller)" },
+  { name: "Access Points", type: "access_point", count: 0, color: "var(--chart-access-point)" },
+].map((deviceType) => ({
+  ...deviceType,
+  count: healthData.filter(
+    (device) => device.device_type?.toLowerCase() === deviceType.type
+  ).length,
+}));
+
+useEffect(() => {
+  document.documentElement.dataset.theme = theme;
+  window.localStorage.setItem("network-health-theme", theme);
+}, [theme]);
+
+useEffect(() => {
+  if (!showTopology) return undefined;
+  const stage = topologyCanvasRef.current;
+  if (!stage) return undefined;
+
+  const fitTopologyToStage = () => {
+    const stage = topologyCanvasRef.current;
+    const diagram = stage?.querySelector(".topology-diagram");
+    if (!stage || !diagram) return;
+    const scale = Math.min(
+      1,
+      (stage.clientWidth - 48) / diagram.offsetWidth,
+      (stage.clientHeight - 48) / diagram.offsetHeight
+    );
+    setTopologyZoom(Math.max(0.3, scale));
+    setTopologyPan({ x: 0, y: 0 });
+  };
+  let frame = window.requestAnimationFrame(fitTopologyToStage);
+  const observer = new ResizeObserver(() => {
+    window.cancelAnimationFrame(frame);
+    frame = window.requestAnimationFrame(fitTopologyToStage);
+  });
+  observer.observe(stage);
+  return () => {
+    window.cancelAnimationFrame(frame);
+    observer.disconnect();
+  };
+}, [showTopology, topologyLayoutKey]);
+
+useEffect(() => {
+  const sectionIds = [
+    "overview",
+    "network-performance",
+    "network-devices",
+    "connectivity-history",
+    "interfaces",
+  ];
+  const sections = sectionIds
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const visibleSections = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+
+      if (visibleSections[0]) {
+        setActiveSection(
+          visibleSections[0].target.dataset.navSection || visibleSections[0].target.id
+        );
+      }
+    },
+    { rootMargin: "-15% 0px -70% 0px", threshold: 0 }
+  );
+
+  sections.forEach((section) => observer.observe(section));
+  return () => observer.disconnect();
+}, []);
 
   // Fetch dashboard data
 const fetchDashboardData = async () => {
@@ -293,35 +433,201 @@ const filteredDevices = healthData.filter((device) => {
 
   return (
     <div className="app">
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          aria-label="Close navigation menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      <aside id="main-navigation" className={`sidebar ${sidebarOpen ? "is-open" : ""}`} aria-label="Main navigation">
+        <a
+          className="sidebar-brand"
+          href="#overview"
+          onClick={() => {
+            setActiveSection("overview");
+            setSidebarOpen(false);
+          }}
+        >
+          <span className="sidebar-logo" aria-hidden="true">
+            <Command size={24} strokeWidth={2} />
+          </span>
+          <span className="sidebar-brand-copy">
+            <strong>Network Health</strong>
+            <span>MONITOR</span>
+          </span>
+        </a>
+
+        <nav className="sidebar-nav">
+          <p className="sidebar-section-label">Workspace</p>
+          <a
+            href="#overview"
+            className={`sidebar-link ${activeSection === "overview" ? "active" : ""}`}
+            aria-current={activeSection === "overview" ? "page" : undefined}
+            onClick={() => {
+              setActiveSection("overview");
+              setSidebarOpen(false);
+            }}
+          >
+            <LayoutDashboard size={17} aria-hidden="true" />
+            <span>Overview</span>
+          </a>
+          <a
+            href="#network-devices"
+            className={`sidebar-link ${activeSection === "network-devices" ? "active" : ""}`}
+            aria-current={activeSection === "network-devices" ? "page" : undefined}
+            onClick={() => {
+              setActiveSection("network-devices");
+              setSidebarOpen(false);
+            }}
+          >
+            <Server size={17} aria-hidden="true" />
+            <span>Network Devices</span>
+          </a>
+          <a
+            href="#connectivity-history"
+            className={`sidebar-link ${activeSection === "connectivity-history" ? "active" : ""}`}
+            aria-current={activeSection === "connectivity-history" ? "page" : undefined}
+            onClick={() => {
+              setActiveSection("connectivity-history");
+              setSidebarOpen(false);
+            }}
+          >
+            <History size={17} aria-hidden="true" />
+            <span>Connectivity History</span>
+          </a>
+          <a
+            href="#interfaces"
+            className={`sidebar-link ${activeSection === "interfaces" ? "active" : ""}`}
+            aria-current={activeSection === "interfaces" ? "page" : undefined}
+            onClick={() => {
+              setActiveSection("interfaces");
+              setSidebarOpen(false);
+            }}
+          >
+            <Cable size={17} aria-hidden="true" />
+            <span>Interfaces</span>
+          </a>
+
+          <p className="sidebar-section-label sidebar-tools-label">Device tools</p>
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={() => {
+              setShowAddDevice(true);
+              setSidebarOpen(false);
+            }}
+          >
+            <Plus size={17} aria-hidden="true" />
+            <span>Add Device</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={() => {
+              setTopologyClosing(false);
+              setShowTopology(true);
+              setSidebarOpen(false);
+            }}
+          >
+            <Network size={17} aria-hidden="true" />
+            <span>Network Topology</span>
+          </button>
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={() => {
+              exportDevicesCSV();
+              setSidebarOpen(false);
+            }}
+          >
+            <FileText size={17} aria-hidden="true" />
+            <span>Export Report</span>
+          </button>
+          <span className="sidebar-spacer" />
+          <div className="sidebar-status">
+            <span className="sidebar-status-dot" aria-hidden="true" />
+            <span>{refreshing ? "Updating network" : "Monitoring active"}</span>
+          </div>
+        </nav>
+      </aside>
+
+      <div className="dashboard-shell">
       <main className="dashboard">
         {/* Header */}
         <header className="dashboard-header">
-          <div>
-            <h1>Network Health Monitor</h1>
-            <p>
-              Monitor network devices, connectivity and interface status.
-            </p>
+          <div className="header-utility">
+            <div className="header-utility-brand">
+              <button
+                type="button"
+                className="sidebar-menu-toggle"
+                aria-label={sidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={sidebarOpen}
+                aria-controls="main-navigation"
+                onClick={() => setSidebarOpen((open) => !open)}
+              >
+                {sidebarOpen ? <X size={19} /> : <Menu size={19} />}
+              </button>
+              <span className="header-mode-badge">
+                <span className="header-mode-dot" aria-hidden="true" />
+                Network monitor
+              </span>
+            </div>
+            <div className="header-utility-actions">
+              <span className="header-updated">
+                Updated{" "}
+                {lastUpdated ? lastUpdated.toLocaleTimeString() : "Waiting for data"}
+              </span>
+              <div className="header-actions">
+                <button
+                  type="button"
+                  className="theme-toggle"
+                  onClick={() => setTheme((currentTheme) => currentTheme === "light" ? "dark" : "light")}
+                  aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+                  aria-pressed={theme === "dark"}
+                  title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+                >
+                  <span className={`theme-toggle-icon ${theme === "light" ? "is-visible" : ""}`} aria-hidden="true">
+                    <Sun size={18} />
+                  </span>
+                  <span className={`theme-toggle-icon ${theme === "dark" ? "is-visible" : ""}`} aria-hidden="true">
+                    <Moon size={18} />
+                  </span>
+                </button>
+                <button
+                  className="button-74 refresh-action"
+                  onClick={fetchDashboardData}
+                  disabled={refreshing}
+                >
+                  <RefreshCw
+                    size={16}
+                    aria-hidden="true"
+                    className={refreshing ? "refresh-icon is-refreshing" : "refresh-icon"}
+                  />
+                  <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+                </button>
+              </div>
+            </div>
           </div>
-          <button
-            className="button-74 refresh-action"
-            onClick={fetchDashboardData}
-            disabled={refreshing}
-          >
-            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
-
-            <img
-              src={refreshing ? "/icons/loading.gif" : "/icons/loading.png"}
-              alt="Refresh"
-              className="refresh-icon"
-            />
-          </button>
+          <div className="header-brand">
+            <div className="header-logo" aria-hidden="true">
+              <Network size={25} strokeWidth={1.8} />
+            </div>
+            <div className="header-copy">
+              <h1>Network Health Monitor</h1>
+              <p>
+                Monitor network devices, connectivity and interface status.
+              </p>
+            </div>
+          </div>
         </header>
 
         {/* Error Message */}
         {error && <div className="error-message">{error}</div>}
 
         {/* Dashboard Statistics */}
-        <section className="stats-grid">
+        <section className="stats-grid" id="overview">
           <div className="stat-card">
             <p className="stat-label">Total Devices</p>
             <h2>{totalDevices}</h2>
@@ -348,11 +654,11 @@ const filteredDevices = healthData.filter((device) => {
         </section>
 
         {/* Network Performance */}
-        <section className="panel performance-panel">
+        <section className="panel performance-panel" id="network-performance" data-nav-section="overview">
           <div className="panel-header">
             <div>
               <h2>Network Performance</h2>
-              <p>Overview of device availability and packet loss.</p>
+              <p>Device reachability and inventory distribution by type.</p>
             </div>
           </div>
 
@@ -360,7 +666,7 @@ const filteredDevices = healthData.filter((device) => {
             <div className="chart-card">
               <h3>Device Availability</h3>
 
-              <ResponsiveContainer width="100%" height={180}>
+              <ResponsiveContainer width="100%" height={220}>
                 <PieChart>
                   <Pie
                     data={availabilityData}
@@ -370,25 +676,96 @@ const filteredDevices = healthData.filter((device) => {
                     cy="50%"
                     outerRadius={60}
                     label
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   >
                     {availabilityData.map((entry, index) => (
                       <Cell
                         key={`cell-${index}`}
-                        fill={index === 0 ? "#22c55e" : "#ef4444"}
+                        fill={index === 0 ? "var(--chart-success)" : "var(--chart-danger)"}
+                        stroke="var(--surface)"
                       />
                     ))}
                   </Pie>
 
-                  <Tooltip />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      color: "var(--text-primary)",
+                    }}
+                    itemStyle={{ color: "var(--text-primary)" }}
+                    labelStyle={{ color: "var(--text-secondary)" }}
+                  />
                   <Legend />
                 </PieChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="chart-card">
+              <h3>Device Type Distribution</h3>
+
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart
+                  data={deviceTypeData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 12, bottom: 4, left: 6 }}
+                >
+                  <CartesianGrid
+                    horizontal={false}
+                    stroke="var(--border)"
+                    strokeDasharray="3 3"
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fill: "var(--text-secondary)", fontSize: 12 }}
+                    axisLine={{ stroke: "var(--border-strong)" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={132}
+                    tick={{ fill: "var(--text-secondary)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: "var(--surface-muted)", opacity: 0.55 }}
+                    contentStyle={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                      borderRadius: "10px",
+                      color: "var(--text-primary)",
+                    }}
+                    itemStyle={{ color: "var(--text-primary)" }}
+                    labelStyle={{ color: "var(--text-secondary)" }}
+                    formatter={(value) => [value, "Devices"]}
+                  />
+                  <Legend />
+                  <Bar
+                    dataKey="count"
+                    name="Devices"
+                    radius={[0, 5, 5, 0]}
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
+                  >
+                    {deviceTypeData.map((entry) => (
+                      <Cell key={entry.type} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
         </section>
 
         {/* Network Devices */}
-        <section className="panel">
+        <section className="panel" id="network-devices">
           <div className="panel-header">
             <div>
               <h2>Network Devices</h2>
@@ -398,51 +775,67 @@ const filteredDevices = healthData.filter((device) => {
 
             <div className="device-actions">
               <button
-                className="button-74"
+                type="button"
+                className="button-74 add-device-action"
                 onClick={() => setShowAddDevice(!showAddDevice)}
+                aria-label={showAddDevice ? "Cancel adding device" : "Add device"}
               >
-                {showAddDevice ? "Cancel" : "+ Add Device"}
+                {showAddDevice ? <X size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
+                <span>{showAddDevice ? "Cancel" : "Add Device"}</span>
               </button>
 
               <button
+                type="button"
                 className="button-74"
                 onClick={exportDevicesCSV}
+                aria-label="Export devices as CSV"
+                title="Export devices as CSV"
               >
-                <img
-                  src="/icons/Export_csv.png"
-                  alt="Export CSV"
-                  className="export-csv-icon"
-                />
+                <Download size={17} aria-hidden="true" />
+                <span>Export CSV</span>
               </button>
 
               <button
+                type="button"
                 className="button-74"
-                onClick={() => setShowTopology(!showTopology)}
+                onClick={() => {
+                  if (showTopology) {
+                    closeTopology();
+                  } else {
+                    setTopologyClosing(false);
+                    setShowTopology(true);
+                  }
+                }}
+                aria-label={showTopology ? "Close network topology" : "View network topology"}
+                title={showTopology ? "Close network topology" : "View network topology"}
               >
-              <img
-                src="/icons/show_topology.png"
-                alt="Show Topology"
-                className="topology-icon"
-              />
-                            </button>
+                <Network size={17} aria-hidden="true" />
+                <span>Topology</span>
+              </button>
             </div>
 
           </div>
 
           {/* Device Search and Filter */}
           <div className="device-toolbar">
-            <input
-              type="text"
-              placeholder="Search by device name or IP address..."
-              value={deviceSearch}
-              onChange={(e) => setDeviceSearch(e.target.value)}
-            />
+            <label className="device-search">
+              <Search size={18} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search network devices"
+                placeholder="Search by device name or IP address..."
+                value={deviceSearch}
+                onChange={(e) => setDeviceSearch(e.target.value)}
+              />
+            </label>
 
 <div className="device-type-dropdown">
   <button
     type="button"
     className="device-type-dropdown-button"
     onClick={() => setShowDeviceTypeDropdown(!showDeviceTypeDropdown)}
+    aria-expanded={showDeviceTypeDropdown}
+    aria-haspopup="true"
   >
     {deviceTypeFilter === "All"
       ? "All Device Types"
@@ -450,13 +843,15 @@ const filteredDevices = healthData.filter((device) => {
       ? "Access Point"
       : deviceTypeFilter.toUpperCase()}
 
-    <span className={`dropdown-arrow ${showDeviceTypeDropdown ? "open" : ""}`}>
-      ▼
-    </span>
+    <ChevronDown
+      size={17}
+      aria-hidden="true"
+      className={`dropdown-arrow ${showDeviceTypeDropdown ? "open" : ""}`}
+    />
   </button>
 
   {showDeviceTypeDropdown && (
-    <div className="device-type-dropdown-menu">
+    <div className="device-type-dropdown-menu" aria-label="Filter by device type">
       {[
         { label: "All Device Types", value: "All" },
         { label: "Router", value: "router" },
@@ -467,6 +862,7 @@ const filteredDevices = healthData.filter((device) => {
         <button
           type="button"
           key={option.value}
+          aria-pressed={deviceTypeFilter === option.value}
           className={`device-type-option ${
             deviceTypeFilter === option.value ? "selected" : ""
           }`}
@@ -531,14 +927,32 @@ const filteredDevices = healthData.filter((device) => {
         </section>
         {/* Dynamic Network Topology */}
         {showTopology && (
-          <section className="panel topology-panel">
-            <div className="panel-header">
-              <div>
-                <h2>Network Topology</h2>
+          <div
+            className={`modal-overlay topology-modal-overlay${topologyClosing ? " is-closing" : ""}`}
+            onClick={closeTopology}
+          >
+          <section
+            className="panel topology-panel topology-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="topology-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="panel-header topology-modal-header">
+              <div className="topology-modal-heading">
+                <h2 id="topology-modal-title">Network Topology</h2>
                 <p>
-                  Automatically generated from your device inventory.
+                  Live inventory; displayed paths are illustrative, not verified physical links.
                 </p>
               </div>
+              <button
+                type="button"
+                className="modal-close topology-modal-close"
+                onClick={closeTopology}
+                aria-label="Close network topology"
+              >
+                &times;
+              </button>
             </div>
 
             {(() => {
@@ -546,22 +960,34 @@ const filteredDevices = healthData.filter((device) => {
                 {
                   type: "router",
                   label: "Routers",
-                  icon:"/icons/router.png",
+                  legendLabel: "Router",
+                  deviceLabel: "Router",
+                  icon: Router,
+                  iconClass: "router",
                 },
                 {
                   type: "switch",
                   label: "Switches",
-                  icon: "/icons/switch.webp",
+                  legendLabel: "Switch",
+                  deviceLabel: "Switch",
+                  icon: Network,
+                  iconClass: "switch",
                 },
                 {
                   type: "wlc",
                   label: "Wireless Controllers",
-                  icon: "/icons/wlc.png",
+                  legendLabel: "WLC",
+                  deviceLabel: "Wireless controller",
+                  icon: RadioTower,
+                  iconClass: "controller",
                 },
                 {
                   type: "access_point",
                   label: "Access Points",
-                  icon: "/icons/acesspoint.png",
+                  legendLabel: "AP",
+                  deviceLabel: "Access point",
+                  icon: Wifi,
+                  iconClass: "access-point",
                 },
               ];
 
@@ -570,73 +996,291 @@ const filteredDevices = healthData.filter((device) => {
                   (device) => device.device_type?.toLowerCase() === type
                 );
 
-              const renderDevice = (device, icon) => (
-                <div
-                  className="topology-card"
-                  key={device.name}
-                  onClick={() => fetchDeviceDetails(device.name)}
-                  title="Click to view device details"
-                >
-                 <div className="topology-icon">
-                  <img src={icon} alt={device.device_type} />
-                </div>
-
-                  <div className="topology-info">
-                    <strong>{device.name}</strong>
-                    <span>{device.device_type}</span>
-                    <small>{device.host}</small>
-                  </div>
-
-                  <span
-                    className={`topology-status ${
-                      device.reachable ? "online" : "offline"
-                    }`}
-                  >
-                    {device.reachable ? "Reachable" : "Unreachable"}
-                  </span>
-                </div>
+              const populatedGroups = deviceGroups
+                .map((group) => ({ ...group, devices: getDevices(group.type) }))
+                .filter((group) => group.devices.length > 0);
+              const maxDevicesInLayer = Math.max(
+                1,
+                ...populatedGroups.map((group) => group.devices.length)
+              );
+              const isNarrowTopology = window.innerWidth <= 480;
+              const nodeWidth = isNarrowTopology
+                ? 138
+                : window.innerWidth <= 760
+                  ? 160
+                  : 184;
+              const nodeHeight = 74;
+              const nodeGap = isNarrowTopology ? 18 : window.innerWidth <= 760 ? 30 : 54;
+              const layerGap = Math.min(
+                162,
+                Math.max(
+                  92,
+                  Math.floor(
+                    (window.innerHeight - 130) /
+                      Math.max(1, populatedGroups.length)
+                  )
+                )
+              );
+              const diagramWidth = Math.max(
+                isNarrowTopology ? 340 : window.innerWidth <= 760 ? 640 : 740,
+                maxDevicesInLayer * nodeWidth +
+                  (maxDevicesInLayer - 1) * nodeGap +
+                  40
+              );
+              const diagramHeight =
+                Math.max(0, populatedGroups.length - 1) * layerGap +
+                44 +
+                nodeHeight +
+                20;
+              const positionedLayers = populatedGroups.map((group, layerIndex) => {
+                const rowWidth =
+                  group.devices.length * nodeWidth +
+                  (group.devices.length - 1) * nodeGap;
+                const startX = (diagramWidth - rowWidth) / 2;
+                return {
+                  ...group,
+                  y: layerIndex * layerGap + 44,
+                  nodes: group.devices.map((device, nodeIndex) => ({
+                    device,
+                    x: startX + nodeIndex * (nodeWidth + nodeGap),
+                  })),
+                };
+              });
+              const connections = positionedLayers.slice(0, -1).flatMap(
+                (layer, layerIndex) => {
+                  const nextLayer = positionedLayers[layerIndex + 1];
+                  return nextLayer.nodes.map((target, targetIndex) => {
+                    const sourceIndex =
+                      nextLayer.nodes.length === 1
+                        ? Math.floor((layer.nodes.length - 1) / 2)
+                        : Math.round(
+                            (targetIndex * (layer.nodes.length - 1)) /
+                              (nextLayer.nodes.length - 1)
+                          );
+                    const source = layer.nodes[sourceIndex];
+                    const sourceX = source.x + nodeWidth / 2;
+                    const targetX = target.x + nodeWidth / 2;
+                    const targetY = nextLayer.y;
+                    const branchY =
+                      layer.y +
+                      nodeHeight +
+                      (targetY - (layer.y + nodeHeight)) / 2;
+                    return {
+                      key: `${layer.type}-${sourceIndex}-${nextLayer.type}-${targetIndex}`,
+                      path: `M ${sourceX} ${layer.y + nodeHeight} V ${branchY} H ${targetX} V ${targetY}`,
+                    };
+                  });
+                }
               );
 
+              const handleTopologyPointerDown = (event) => {
+                if (event.target.closest("button")) return;
+                topologyDragRef.current = {
+                  pointerId: event.pointerId,
+                  x: event.clientX,
+                  y: event.clientY,
+                  panX: topologyPan.x,
+                  panY: topologyPan.y,
+                };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              };
+              const handleTopologyPointerMove = (event) => {
+                const drag = topologyDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) return;
+                setTopologyPan({
+                  x: drag.panX + event.clientX - drag.x,
+                  y: drag.panY + event.clientY - drag.y,
+                });
+              };
+              const handleTopologyPointerUp = (event) => {
+                if (topologyDragRef.current?.pointerId === event.pointerId) {
+                  topologyDragRef.current = null;
+                }
+              };
+              const fitTopology = () => {
+                const stage = topologyCanvasRef.current;
+                const diagram = stage?.querySelector(".topology-diagram");
+                if (!stage || !diagram) return;
+                const scale = Math.min(
+                  1,
+                  (stage.clientWidth - 48) / diagram.offsetWidth,
+                  (stage.clientHeight - 48) / diagram.offsetHeight
+                );
+                setTopologyZoom(Math.max(0.3, scale));
+                setTopologyPan({ x: 0, y: 0 });
+              };
+
               return (
-                <div className="topology-tree">
-                  {deviceGroups.map((group, index) => {
-                    const devices = getDevices(group.type);
+                <div className="topology-workspace">
+                  <div className="topology-toolbar" aria-label="Topology view controls">
+                    <div className="topology-toolbar-hint">
+                      <span className="topology-live-dot" />
+                      {healthData.length} devices
+                      <span className="topology-toolbar-divider" />
+                      Drag to pan
+                    </div>
+                    <div className="topology-zoom-controls">
+                      <button
+                        type="button"
+                        aria-label="Zoom out"
+                        title="Zoom out"
+                        onClick={() => setTopologyZoom((zoom) => Math.max(0.3, zoom - 0.1))}
+                      >
+                        <ZoomOut size={16} />
+                      </button>
+                      <span>{Math.round(topologyZoom * 100)}%</span>
+                      <button
+                        type="button"
+                        aria-label="Zoom in"
+                        title="Zoom in"
+                        onClick={() => setTopologyZoom((zoom) => Math.min(1.8, zoom + 0.1))}
+                      >
+                        <ZoomIn size={16} />
+                      </button>
+                      <span className="topology-control-divider" />
+                      <button
+                        type="button"
+                        aria-label="Reset topology view"
+                        title="Reset view"
+                        onClick={() => {
+                          setTopologyZoom(1);
+                          setTopologyPan({ x: 0, y: 0 });
+                        }}
+                      >
+                        <RotateCcw size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Fit topology to screen"
+                        title="Fit to screen"
+                        onClick={fitTopology}
+                      >
+                        <Maximize2 size={15} />
+                      </button>
+                    </div>
+                  </div>
 
-                    if (devices.length === 0) return null;
-
-                    return (
-                      <div className="topology-group" key={group.type}>
-                        {index > 0 && (
-                          <div className="topology-connector vertical-line" />
-                        )}
-
-                        <h3 className="topology-group-title">
-                          {group.label} ({devices.length})
-                        </h3>
-
-                        <div className="topology-device-list">
-                          {devices.map((device) =>
-                            renderDevice(device, group.icon)
-                          )}
-                        </div>
+                  <div
+                    className="topology-canvas"
+                    ref={topologyCanvasRef}
+                    onPointerDown={handleTopologyPointerDown}
+                    onPointerMove={handleTopologyPointerMove}
+                    onPointerUp={handleTopologyPointerUp}
+                    onPointerCancel={handleTopologyPointerUp}
+                    onWheel={(event) => {
+                      if (event.ctrlKey || event.metaKey) {
+                        event.preventDefault();
+                        setTopologyZoom((zoom) =>
+                          Math.min(1.8, Math.max(0.3, zoom - event.deltaY * 0.001))
+                        );
+                      }
+                    }}
+                    aria-label="Interactive network topology diagram"
+                  >
+                    {positionedLayers.length > 0 ? (
+                      <div
+                        className="topology-diagram"
+                        style={{
+                          width: `${diagramWidth}px`,
+                          height: `${diagramHeight}px`,
+                          transform: `translate(calc(-50% + ${topologyPan.x}px), calc(-50% + ${topologyPan.y}px)) scale(${topologyZoom})`,
+                        }}
+                      >
+                        <svg
+                          className="topology-connections"
+                          width={diagramWidth}
+                          height={diagramHeight}
+                          aria-hidden="true"
+                        >
+                          {connections.map((connection) => (
+                            <path key={connection.key} d={connection.path} />
+                          ))}
+                        </svg>
+                        {positionedLayers.map((layer) => {
+                          const LayerIcon = layer.icon;
+                          return (
+                            <div
+                              className={`topology-layer topology-layer-${layer.iconClass}`}
+                              key={layer.type}
+                              style={{ top: `${layer.y}px` }}
+                            >
+                              <div className="topology-layer-label">
+                                <LayerIcon size={14} strokeWidth={2} />
+                                <span>{layer.label}</span>
+                                <span className="topology-layer-count">
+                                  {layer.devices.length}
+                                </span>
+                              </div>
+                              {layer.nodes.map(({ device, x }) => {
+                                const DeviceIcon = layer.icon;
+                                return (
+                                  <button
+                                    type="button"
+                                    className={`topology-card topology-node-${layer.iconClass}`}
+                                    key={device.name}
+                                    style={{
+                                      left: `${x}px`,
+                                      width: `${nodeWidth}px`,
+                                      height: `${nodeHeight}px`,
+                                    }}
+                                    onClick={() => {
+                                      closeTopology();
+                                      fetchDeviceDetails(device.name);
+                                    }}
+                                    title={`View details for ${device.name}`}
+                                  >
+                                    <span className="topology-icon" aria-hidden="true">
+                                      <DeviceIcon size={21} strokeWidth={1.8} />
+                                    </span>
+                                    <span className="topology-info">
+                                      <strong>{device.name}</strong>
+                                      <small>{device.host}</small>
+                                      <span>{layer.deviceLabel}</span>
+                                    </span>
+                                    <span
+                                      className={`topology-status-dot ${
+                                        device.reachable ? "online" : "offline"
+                                      }`}
+                                      aria-label={device.reachable ? "Reachable" : "Unreachable"}
+                                      title={device.reachable ? "Reachable" : "Unreachable"}
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    ) : (
+                      <p className="topology-empty-state">No devices available in inventory.</p>
+                    )}
+                  </div>
 
-                  {healthData.length === 0 && (
-                    <p className="empty-state">
-                      No devices available in inventory.
-                    </p>
-                  )}
-
-                  <p className="topology-note">
-                    Device information comes from the inventory and connectivity API.
-                    Group order is illustrative, not a verified physical connection map.
-                  </p>
+                  <div className="topology-footer">
+                    <div className="topology-legend" aria-label="Topology legend">
+                      {deviceGroups.map((group) => {
+                        const LegendIcon = group.icon;
+                        return (
+                          <span className={`topology-legend-item topology-node-${group.iconClass}`} key={group.type}>
+                            <LegendIcon size={14} />
+                            {group.legendLabel}
+                          </span>
+                        );
+                      })}
+                      <span className="topology-legend-divider" />
+                      <span className="topology-legend-item">
+                        <i className="topology-status-dot online" /> Reachable
+                      </span>
+                      <span className="topology-legend-item">
+                        <i className="topology-status-dot offline" /> Unreachable
+                      </span>
+                    </div>
+                  </div>
                 </div>
               );
             })()}
           </section>
+          </div>
         )}
 
         {/* Device Details Panel */}
@@ -816,7 +1460,7 @@ const filteredDevices = healthData.filter((device) => {
   </div>
 )}
 
-<section className="panel connectivity-history-panel">
+<section className="panel connectivity-history-panel" id="connectivity-history">
 
   <div className="panel-header">
     <div>
@@ -877,7 +1521,7 @@ const filteredDevices = healthData.filter((device) => {
 </section>
 
         {/* Interface Monitoring */}
-        <section className="panel interface-panel">
+        <section className="panel interface-panel" id="interfaces">
           <div className="panel-header">
             <div>
               <h2>Interface Monitoring</h2>
@@ -1003,12 +1647,9 @@ const filteredDevices = healthData.filter((device) => {
             Network Device Health Monitoring & Automation Framework
           </p>
 
-          <span>
-            Last updated:{" "}
-            {lastUpdated ? lastUpdated.toLocaleTimeString() : "Not updated yet"}
-          </span>
         </footer>
       </main>
+      </div>
     </div>
   );
 }
