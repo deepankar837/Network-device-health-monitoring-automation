@@ -1,5 +1,6 @@
 
 import subprocess
+import platform
 
 
 def check_connectivity(host):
@@ -10,9 +11,15 @@ def check_connectivity(host):
 
     host = host.strip()
 
+    # Select command based on operating system
+    if platform.system() == "Windows":
+        command = ["ping", "-n", "1", "-w", "2000", host]
+    else:
+        command = ["ping", "-c", "1", "-W", "2", host]
+
     try:
         result = subprocess.run(
-            ["ping", "-n", "1", "-w", "2000", host],
+            command,
             capture_output=True,
             text=True,
             timeout=5
@@ -20,5 +27,5 @@ def check_connectivity(host):
 
         return result.returncode == 0
 
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, OSError):
         return False

@@ -14,6 +14,7 @@ from src.validators import (
     validate_interface_status
 )
 from src.device_commands import execute_device_command
+from concurrent.futures import ThreadPoolExecutor
 
 
 app = Flask(__name__)
@@ -33,18 +34,20 @@ ALLOWED_COMMANDS = {
 def get_health_results():
     """Get live ping results for all inventory devices."""
     devices = load_devices()
-    results = []
 
-    for device in devices:
+    def check_device(device):
         reachable = check_connectivity(device["host"])
 
-        results.append({
+        return {
             "name": device["name"],
             "host": device["host"],
             "device_type": device["device_type"],
             "reachable": reachable,
             "status": "Reachable" if reachable else "Unreachable"
-        })
+        }
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        results = list(executor.map(check_device, devices))
 
     return results
 
