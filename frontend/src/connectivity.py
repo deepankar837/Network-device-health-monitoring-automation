@@ -78,3 +78,27 @@ def get_ping_metrics(host, count=4, timeout=2000):
             "reachable": False,
             "error": str(error)
         }
+
+def check_connectivity(host):
+    """Check device connectivity on Windows and Linux."""
+
+    if not host:
+        return False
+
+    if platform.system().lower() == "windows":
+        command = ["ping", "-n", "1", "-w", "2000", host]
+    else:
+        command = ["ping", "-c", "1", "-W", "2", host]
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+
+        return result.returncode == 0
+
+    except (subprocess.TimeoutExpired, OSError):
+        return False
